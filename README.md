@@ -28,9 +28,11 @@ apk add --allow-untrusted /tmp/wifischedule-*.apk /tmp/luci-app-wifischedule-*.a
 # 3. 可选：安装简体中文界面
 apk add --allow-untrusted /tmp/luci-i18n-wifischedule-zh-cn-*.apk
 
-# 4. 重启 rpcd 使 LuCI 菜单生效
+# 4. 重启 rpcd 使 LuCI 菜单生效（新版包会自动执行）
 /etc/init.d/rpcd restart
 ```
+
+> 2026-12-04 起的编译版本在安装/升级时会**自动启用 `wifi_schedule` 开机自启**（旧版依赖包的 init 脚本与包名不一致，APK 安装后不会自动启用）。如果你装的是旧版本包，请手动执行一次：`/etc/init.d/wifi_schedule enable`
 
 然后浏览器刷新 LuCI 页面，在 **网络 → 无线 → WiFi 定时**（Wireless → WiFi Schedule）配置定时开关。
 
