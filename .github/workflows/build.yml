@@ -93,6 +93,10 @@ jobs:
           # 把本仓库（插件源码）复制进 luci feed，makefile 里的 ../../luci.mk 相对引用才能生效
           rsync -a --exclude='.git' --exclude='.github' --exclude='.workbuddy' \
             "$GITHUB_WORKSPACE"/ feeds/luci/applications/luci-app-wifischedule/
+          # 写入唯一版本号（构建日期.时间.本仓库提交），Makefile 读取为 PKG_VERSION
+          echo "$(date +%Y%m%d.%H%M%S).${GITHUB_SHA::7}" \
+            > feeds/luci/applications/luci-app-wifischedule/.pkg-version
+          echo "PKG_VERSION=$(cat feeds/luci/applications/luci-app-wifischedule/.pkg-version)"
           ./scripts/feeds install -a
 
       - name: 生成配置（仅选插件及其依赖）

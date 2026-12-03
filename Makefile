@@ -20,6 +20,11 @@ LUCI_DEPENDS:=+luci-base +wifischedule
 PKG_LICENSE:=ISC
 PKG_MAINTAINER:=Nils Koenig <openwrt@newk.it>
 
+# 版本号：CI 工作流会把「构建日期.时间.本仓库提交短哈希」写入包目录的 .pkg-version，
+# 保证每次构建版本号唯一（同版本号 apk add 会跳过安装，无法升级）。
+# 本地无此文件时为空，回退到 luci feed 的自动版本（PKG_SRC_VERSION）。
+PKG_VERSION:=$(strip $(shell cat $(CURDIR)/.pkg-version 2>/dev/null))
+
 # 安装/升级时自动启用开机自启（依赖包 wifischedule 的 init 脚本名为
 # wifi_schedule，与包名不一致，APK 时代的默认安装逻辑不会自动启用它，
 # 这里在本包 postinst 里显式补上；同时保留 luci.mk 默认 postinst 的
