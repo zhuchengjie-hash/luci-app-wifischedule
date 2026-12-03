@@ -46,14 +46,15 @@ jobs:
       - name: 恢复 SDK 构建缓存
         uses: actions/cache@v4
         with:
+          # 注意：不要缓存 tmp/（feeds 元数据），否则与重新克隆的 feeds 索引
+          # 冲突会导致 defconfig 丢弃插件配置（元数据必须每次重新生成）
           path: |
             ~/sdk/dl
             ~/sdk/build_dir
             ~/sdk/staging_dir
-            ~/sdk/tmp
-          key: sdk-an7581-${{ runner.os }}-${{ steps.week.outputs.week }}
+          key: sdk-an7581-v2-${{ runner.os }}-${{ steps.week.outputs.week }}
           restore-keys: |
-            sdk-an7581-${{ runner.os }}-
+            sdk-an7581-v2-${{ runner.os }}-
 
       - name: 下载并解压 SDK
         run: |
@@ -89,6 +90,15 @@ jobs:
           CONFIG_PACKAGE_wifischedule=y
           EOF
           make defconfig
+          # 兜底：defconfig 若丢弃/降级了插件配置，强制重设后再过一次
+          if ! grep -q '^CONFIG_PACKAGE_luci-app-wifischedule=y' .config || \
+             ! grep -q '^CONFIG_PACKAGE_wifischedule=y' .config; then
+            echo "::warning::defconfig 未保留插件配置，强制重设后重试"
+            ./scripts/config --enable CONFIG_PACKAGE_luci-app-wifischedule
+            ./scripts/config --enable CONFIG_PACKAGE_wifischedule
+            ./scripts/config --enable CONFIG_PACKAGE_luci-i18n-wifischedule-zh-cn
+            make defconfig
+          fi
           grep -E '^CONFIG_PACKAGE_(luci-app-wifischedule|wifischedule)=' .config \
             || { echo "::error::插件未能进入配置（feed 索引异常）"; exit 1; }
 
