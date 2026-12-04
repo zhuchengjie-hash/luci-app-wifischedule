@@ -117,6 +117,18 @@ jobs:
           grep -q "^PKG_VERSION:=" "$WM" || { echo "::error::wifischedule 版本注入失败"; exit 1; }
           echo "wifischedule PKG_VERSION 已注入: $(grep '^PKG_VERSION:=' "$WM")"
 
+      - name: 增强 wifischedule：24:00 窗口 + 每日 0:00 收敛 + 跨午夜判断修正
+        run: |
+          cd ~/sdk
+          WS=$(find feeds/packages/net/wifischedule -type f -name wifi_schedule.sh | head -1)
+          [ -n "$WS" ] || { echo "::error::未找到 wifischedule 脚本"; exit 1; }
+          echo "补丁目标: $WS"
+          # 1) 修正上游跨午夜窗口判断 bug：22:00-06:00 窗口凌晨段误判为窗口外
+          # 2) stoptime=24:00 时不再生成 hour=24 的非法 cron 行
+          #    （busybox crond 实测报 "parse error at 24" 并每分钟刷日志）
+          # 3) 追加每日 0:00 startup 收敛任务，兜住所有 24:00 边界的开/关
+          python3 "$GITHUB_WORKSPACE/.github/patch_wifi_schedule_24h.py" "$WS"
+
       - name: 生成配置（仅选插件及其依赖）
         run: |
           cd ~/sdk

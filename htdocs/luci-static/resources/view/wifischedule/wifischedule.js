@@ -148,10 +148,14 @@ return view.extend({
 		o = s.option (form.Value, 'stoptime', _('Stop WiFi'));
 		o.rmempty = false;
 		o.optional = false;
-		for (let hour = 0; hour <= 23; hour++) {
+		for (let hour = 0; hour <= 24; hour++) {
 			o.value(`${hour.toString().padStart(2, '0')}:00`);
 		}
 		o.validate = function(section_id, value) {
+			/* 24:00 = end of day (requires the patched wifi_schedule.sh;
+			   it skips the illegal hour-24 cron line and relies on the
+			   daily midnight convergence job instead) */
+			if (value === '24:00') return true;
 			return timeValidator(value, _('Stop Time'))
 		};
 
