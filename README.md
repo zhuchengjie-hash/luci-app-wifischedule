@@ -34,6 +34,8 @@ apk add --allow-untrusted /tmp/luci-i18n-wifischedule-zh-cn-*.apk
 
 > 2026-12-04 起的编译版本在安装/升级时会**自动启用 `wifi_schedule` 开机自启**（旧版依赖包的 init 脚本与包名不一致，APK 安装后不会自动启用）。如果你装的是旧版本包，请手动执行一次：`/etc/init.d/wifi_schedule enable`
 
+> 2026-12-04 起的编译版本同时修复了**定时任务静默失败**的严重缺陷：原版 `wifi_schedule.sh` 的 `_cron_restart` 会在定时任务里执行 `service cron restart`——busybox crond + procd 环境下，cron 任务与 crond 同进程组，重启 crond 会把正在执行的定时任务连脚本带 crond 一起杀死，导致**所有到点自动开/关 WiFi 的动作静默失效**（只有 LuCI 页面操作和 SSH 手动命令有效）。busybox crond 每分钟会自动重新读取 crontab，重启 crond 纯属多余，故已将其改为 no-op 并经真机复现验证。旧版包升级后无需其他操作，脚本文件会被新版 `wifischedule` 包覆盖。
+
 然后浏览器刷新 LuCI 页面，在 **网络 → 无线 → WiFi 定时**（Wireless → WiFi Schedule）配置定时开关。
 
 ## 使用说明

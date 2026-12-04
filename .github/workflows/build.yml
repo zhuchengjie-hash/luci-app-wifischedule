@@ -93,6 +93,22 @@ jobs:
           echo "PKG_VERSION=$(cat feeds/luci/applications/luci-app-wifischedule/.pkg-version)"
           ./scripts/feeds install -a
 
+      - name: 修复 wifischedule 脚本在 cron 环境下自杀的问题
+        run: |
+          cd ~/sdk
+          WS=feeds/packages/net/wifischedule/files/wifi_schedule.sh
+          test -f "$WS" || { echo "::error::未找到 wifischedule 脚本"; exit 1; }
+          # 原版 _cron_restart 会执行 `service cron restart`：在 busybox crond + procd
+          # 环境下，cron 任务与 crond 同进程组，procd 重启 crond 时会 kill 整个进程组，
+          # 把正在执行的定时任务脚本一并杀死，导致 start/stop 定时动作静默失败，
+          # 且 crond 本身也被打死（restart 停在 stop 阶段）。
+          # busybox crond 每分钟自动重新读取 crontab 文件，重启 crond 纯属多余，
+          # 故改为 no-op（已在真机用 sh -x 轨迹 + 整点并发复现验证）。
+          sed -i 's|^_cron_restart() { service cron restart > /dev/null ;}|_cron_restart() { : ;}|' "$WS"
+          grep -q '^_cron_restart() { : ;}' "$WS" \
+            || { echo "::error::wifischedule 补丁未生效（上游函数签名可能已变化）"; exit 1; }
+          echo "wifischedule cron-suicide fix applied:"
+
       - name: 生成配置（仅选插件及其依赖）
         run: |
           cd ~/sdk
