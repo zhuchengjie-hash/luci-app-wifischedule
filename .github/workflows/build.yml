@@ -64,16 +64,9 @@ jobs:
           restore-keys: |
             dl-an7581-
 
-      # 严格按 SDK sha256 匹配：SDK 更新后自动冷启动，绝不混用旧构建产物。
-      # 注意：不要缓存 tmp/（feeds 元数据），否则与重新克隆的 feeds 索引
-      # 冲突会导致 defconfig 丢弃插件配置（元数据必须每次重新生成）
-      - name: 恢复构建缓存（严格匹配 SDK 版本）
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/sdk/build_dir
-            ~/sdk/staging_dir
-          key: build-an7581-${{ steps.sdk.outputs.sha }}
+      # 只缓存 dl/（源码压缩包）。不缓存 build_dir/staging_dir/tmp：
+      # 恢复的构建产物与滚动更新的 SDK 快照混用会反复造成环境不一致
+      # （元数据冲突、prereq 检测异常等），实测冷构建仅需 13~25 分钟。
 
       - name: 下载校验并解压 SDK
         run: |
