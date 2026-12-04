@@ -110,6 +110,12 @@ jobs:
           grep -q '_cron_restart() { : ;}' "$WS" \
             || { echo "::error::wifischedule 补丁未生效（上游函数签名可能已变化）"; exit 1; }
           echo "wifischedule cron-suicide fix applied"
+          # 同时给 wifischedule 包注入唯一版本号：上游固定 1.1.0，同版本号 apk add
+          # 会跳过升级，已装旧版的设备将拿不到修复后的脚本
+          WM=feeds/packages/net/wifischedule/Makefile
+          sed -i "s|^PKG_VERSION:=.*|PKG_VERSION:=$(date +%Y%m%d.%H%M%S)~${GITHUB_SHA::7}|" "$WM"
+          grep -q "^PKG_VERSION:=" "$WM" || { echo "::error::wifischedule 版本注入失败"; exit 1; }
+          echo "wifischedule PKG_VERSION 已注入: $(grep '^PKG_VERSION:=' "$WM")"
 
       - name: 生成配置（仅选插件及其依赖）
         run: |
