@@ -36,6 +36,16 @@ function timeValidator(value, desc) {
 	return _('The value %s is invalid').format(desc);
 }
 
+/* Per-day fixed rule sections: one named entry per weekday (Monday..Sunday),
+   each with its own enable/start/stop settings. daysofweek is locked to the
+   corresponding day (written in load(), no UI control). */
+const DAY_KEYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const DAY_TITLES = {
+	'Monday': '周一（Monday）', 'Tuesday': '周二（Tuesday）', 'Wednesday': '周三（Wednesday）',
+	'Thursday': '周四（Thursday）', 'Friday': '周五（Friday）', 'Saturday': '周六（Saturday）',
+	'Sunday': '周日（Sunday）'
+};
+
 return view.extend({
 	load: function() {
 		return Promise.all([
@@ -43,7 +53,22 @@ return view.extend({
 			L.resolveDefault(fs.stat('/usr/bin/wifi_schedule.sh'), null),
 			L.resolveDefault(fs.exec_direct('/usr/bin/wifi_schedule.sh', [ 'getmodules' ]), null),
 			L.resolveDefault(fs.stat('/usr/bin/iwinfo'), null)
-		]);
+		]).then(function(rv) {
+			/* Ensure the 7 fixed per-day entries exist in the uci state so
+			   the NamedSection widgets below can be saved directly (uci.set
+			   does not create sections; wifi_schedule.sh safely skips entries
+			   without starttime/stoptime, so half-configured days are inert).
+			   Nothing is persisted unless the user presses Save & Apply. */
+			return L.resolveDefault(uci.load('wifi_schedule')).then(function() {
+				for (const day of DAY_KEYS) {
+					if (uci.get('wifi_schedule', day) == null) {
+						uci.add('wifi_schedule', 'entry', day);
+						uci.set('wifi_schedule', day, 'daysofweek', day);
+					}
+				}
+				return rv;
+			});
+		});
 	},
 
 
@@ -113,7 +138,61 @@ return view.extend({
 		o.depends('unload_modules', '1');
 		o.default = data[2];
 
-		s = m.section(form.TypedSection, 'entry', _('Schedule events'));
+		/* ---- per-day fixed rules: Monday..Sunday, one independent rule each ---- */
+		for (const day of DAY_KEYS) {
+			const sd = m.section(form.NamedSection, day, _(DAY_TITLES[day]),
+				_('该天独立的定时开关规则；生效日固定为该天，无需勾选。关闭"启用"即停用该天规则，已填时间会保留。'));
+			sd.addremove = false;
+
+			o = sd.option(form.Flag, 'enabled', _('Enable mode'));
+			o.rmempty = false;
+			o.optional = false;
+			o.default = '0';
+
+			o = sd.option(form.Value, 'starttime', _('Start WiFi'));
+			o.rmempty = false;
+			o.optional = false;
+			o.retain = true; /* 停用后保留已填时间，不随 depends 隐藏而清除 */
+			o.depends('enabled', '1');
+			for (let hour = 0; hour <= 23; hour++) {
+				o.value(`${hour.toString().padStart(2, '0')}:00`);
+			}
+			o.validate = function(section_id, value) {
+				return timeValidator(value, _('Start Time'))
+			};
+
+			o = sd.option(form.Value, 'stoptime', _('Stop WiFi'));
+			o.rmempty = false;
+			o.optional = false;
+			o.retain = true;
+			o.depends('enabled', '1');
+			for (let hour = 0; hour <= 24; hour++) {
+				o.value(`${hour.toString().padStart(2, '0')}:00`);
+			}
+			o.validate = function(section_id, value) {
+				/* 24:00 = end of day (requires the patched wifi_schedule.sh;
+				   it skips the illegal hour-24 cron line and relies on the
+				   daily midnight convergence job instead) */
+				if (value === '24:00') return true;
+				return timeValidator(value, _('Stop Time'))
+			};
+
+			o = sd.option(form.Flag, 'forcewifidown', _('Force disabling wifi even if stations associated'));
+			o.default = false;
+			o.rmempty = false;
+			o.retain = true;
+			o.depends('enabled', '1');
+			o.validate = function(section_id, value) {
+				return value !== '0' || data[3] ? true : _("Could not find required program /usr/bin/iwinfo");
+			};
+		}
+
+		s = m.section(form.TypedSection, 'entry', _('Custom schedule rules'));
+		/* exclude the 7 fixed per-day entries; they are managed above */
+		s.cfgsections = function() {
+			return this.super('cfgsections', [])
+				.filter((sid) => DAY_KEYS.indexOf(sid) === -1);
+		};
 		s.addremove = true;
 
 		o = s.option(form.Flag, 'enabled', _('Enable mode'));
