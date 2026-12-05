@@ -119,23 +119,10 @@ return view.extend({
 		o.rmempty = false;
 		o.optional = false;
 
-		o = s.option(form.MultiValue, 'daysofweek', _('Day(s) of Week'));
-		o.rmempty = true; /* 不勾选任何星期 = 该模块不生效（空值时 uci 删除该选项，脚本端对空值不生成 cron） */
-		o.optional = false;
-		o.modalonly = true;
-		o.multiple = true;
-		o.size = 7;
-		o.description = _('不勾选任何星期则该模块不生效；Weekday 可勾周一~周四任意组合，Friday/Saturday/Sunday 各自锁定对应单日');
-		for (const d of ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'])
-			o.value(d, _(d));
 		/* Restrict selectable weekdays by module name:
 		   Weekday  -> Mon..Thu, any combination
 		   Friday / Saturday / Sunday -> that single day only.
-		   Any other module name keeps all 7 days selectable.
-		   Keep the official ui.Dropdown widget (parse/formvalue/write all
-		   go through getUIElement().getValue(), which requires the widget
-		   instance bound by the official renderer) and only rebuild the
-		   option list per section before delegating to super(). */
+		   Any other module name keeps all 7 days selectable. */
 		const DAY_LIMITS = {
 			'weekday':  ['Monday', 'Tuesday', 'Wednesday', 'Thursday'],
 			'friday':   ['Friday'],
@@ -143,13 +130,91 @@ return view.extend({
 			'sunday':   ['Sunday']
 		};
 		const DAYS_ALL = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+
+		/* Flat inline checkbox group (no dropdown to open).
+		   Extends ui.AbstractElement (= the UIElement base class) and binds
+		   itself to the frame element via dom.bindClassInstance(), exactly
+		   like the official ui.Select/ui.Dropdown widgets do. form.js's save
+		   chain (formvalue -> getUIElement -> dom.findClassInstance ->
+		   getValue) then keeps working untouched: the frame element carries
+		   id = cbid so findElement('id', cbid) finds it, and getValue()
+		   returns the array of checked days (empty array -> '' -> option
+		   removed from uci because rmempty = true, i.e. module inactive). */
+		const UICheckboxGroup = ui.AbstractElement.extend({
+			__init__(values, choices, options) {
+				this.values = L.toArray(values);
+				this.choices = L.isObject(choices) ? choices : {};
+				this.options = Object.assign({ id: null, disabled: false }, options);
+			},
+			render() {
+				const frameEl = E('div', { 'id': this.options.id, 'class': 'cbi-checkboxgroup' });
+				const sep = document.createTextNode(' \xa0 ');
+				for (const key of Object.keys(this.choices)) {
+					const inputId = this.options.id ? 'widget.%s.%s'.format(this.options.id, key) : null;
+					frameEl.appendChild(E('span', { 'class': 'cbi-checkbox' }, [
+						E('input', {
+							'id': inputId,
+							'type': 'checkbox',
+							'class': 'cbi-input-checkbox',
+							'value': key,
+							'checked': (this.values.indexOf(key) > -1) ? '' : null,
+							'disabled': this.options.disabled ? '' : null
+						}),
+						E('label', { 'for': inputId }),
+						E('span', {
+							'click': function(ev) {
+								ev.currentTarget.previousElementSibling.previousElementSibling.click();
+							}
+						}, [ this.choices[key] ?? key ])
+					]));
+					frameEl.appendChild(sep.cloneNode());
+				}
+				return this.bind(frameEl);
+			},
+			bind(frameEl) {
+				this.node = frameEl;
+				const cbs = frameEl.querySelectorAll('input[type="checkbox"]');
+				for (let i = 0; i < cbs.length; i++) {
+					this.setUpdateEvents(cbs[i], 'change', 'click', 'blur');
+					this.setChangeEvents(cbs[i], 'change', 'click');
+				}
+				dom.bindClassInstance(frameEl, this);
+				return frameEl;
+			},
+			getValue() {
+				const rv = [];
+				const cbs = this.node.querySelectorAll('input[type="checkbox"]');
+				for (let i = 0; i < cbs.length; i++)
+					if (cbs[i].checked)
+						rv.push(cbs[i].value);
+				return rv;
+			},
+			setValue(value) {
+				const vals = L.toArray(value);
+				const cbs = this.node.querySelectorAll('input[type="checkbox"]');
+				for (let i = 0; i < cbs.length; i++)
+					cbs[i].checked = (vals.indexOf(cbs[i].value) > -1);
+			}
+		});
+
+		o = s.option(form.MultiValue, 'daysofweek', _('Day(s) of Week'));
+		o.rmempty = true; /* 不勾选任何星期 = 该模块不生效（空值时 uci 删除该选项，脚本端对空值不生成 cron） */
+		o.optional = false;
+		o.description = _('不点开直接平铺勾选；不勾选任何星期则该模块不生效。Weekday 可勾周一~周四任意组合，Friday/Saturday/Sunday 各自锁定对应单日');
 		o.renderWidget = function(section_id, option_index, cfgvalue) {
 			const allow = DAY_LIMITS[String(section_id ?? '').toLowerCase()] ?? DAYS_ALL;
-			this.keylist = [];
-			this.vallist = [];
+			const choices = {};
 			for (const d of allow)
-				this.value(d, _(d));
-			return this.super('renderWidget', [section_id, option_index, cfgvalue]);
+				choices[d] = _(d);
+			const widget = new UICheckboxGroup(
+				(cfgvalue != null) ? cfgvalue : this.default,
+				choices,
+				{
+					'id': this.cbid(section_id),
+					'disabled': (this.readonly != null) ? this.readonly : this.map.readonly
+				}
+			);
+			return widget.render();
 		};
 		o.validate = function(section_id, value) {
 			const allow = DAY_LIMITS[String(section_id ?? '').toLowerCase()];
