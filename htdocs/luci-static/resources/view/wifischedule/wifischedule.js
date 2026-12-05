@@ -19,6 +19,7 @@
 'require form';
 'require fs';
 'require uci';
+'require dom'; /* renderWidget 自绘 checkbox 依赖 E()（LuCI 对 'require dom' 注入 E = dom.create） */
 
 function timeValidator(value, desc) {
 	if (value !== null) {
