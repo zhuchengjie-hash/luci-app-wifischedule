@@ -124,13 +124,35 @@ return view.extend({
 		o.modalonly = true;
 		o.multiple = true;
 		o.size = 7;
-		o.value('Monday',_('Monday'));
-		o.value('Tuesday',_('Tuesday'));
-		o.value('Wednesday',_('Wednesday'));
-		o.value('Thursday',_('Thursday'));
-		o.value('Friday',_('Friday'));
-		o.value('Saturday',_('Saturday'));
-		o.value('Sunday',_('Sunday'));
+		for (const d of ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'])
+			o.value(d, _(d));
+		/* Restrict selectable weekdays by module name:
+		   Weekday  -> Mon..Thu, any combination
+		   Friday / Saturday / Sunday -> that single day only.
+		   Any other module name keeps all 7 days selectable. */
+		const DAY_LIMITS = {
+			'weekday':  ['Monday', 'Tuesday', 'Wednesday', 'Thursday'],
+			'friday':   ['Friday'],
+			'saturday': ['Saturday'],
+			'sunday':   ['Sunday']
+		};
+		const DAYS_ALL = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+		o.renderWidget = function(section_id, option_index, cfgvalue) {
+			const allow = DAY_LIMITS[String(section_id ?? '').toLowerCase()] ?? DAYS_ALL;
+			this.keylist = [];
+			this.vallist = [];
+			for (const d of allow)
+				this.value(d, _(d));
+			return this.super('renderWidget', [section_id, option_index, cfgvalue]);
+		};
+		o.validate = function(section_id, value) {
+			const allow = DAY_LIMITS[String(section_id ?? '').toLowerCase()];
+			if (!allow) return true;
+			for (const d of (Array.isArray(value) ? value : L.toArray(value)))
+				if (allow.indexOf(String(d)) === -1)
+					return _('Only %s may be selected for module "%s"').format(allow.join(', '), section_id);
+			return true;
+		};
 		o.write = function(section_id, value) {
 			return this.super('write', [ section_id, L.toArray(value).join(' ') ]);
 		};
