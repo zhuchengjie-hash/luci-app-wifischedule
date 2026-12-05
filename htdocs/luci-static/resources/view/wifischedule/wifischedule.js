@@ -120,7 +120,7 @@ return view.extend({
 		o.optional = false;
 
 		o = s.option(form.MultiValue, 'daysofweek', _('Day(s) of Week'));
-		o.rmempty = true; /* 检查：不勾选任何星期 = 该模块不生效（允许空值，空值时 uci 删除该选项） */
+		o.rmempty = true; /* 不勾选任何星期 = 该模块不生效（空值时 uci 删除该选项，脚本端对空值不生成 cron） */
 		o.optional = false;
 		o.modalonly = true;
 		o.multiple = true;
@@ -132,8 +132,10 @@ return view.extend({
 		   Weekday  -> Mon..Thu, any combination
 		   Friday / Saturday / Sunday -> that single day only.
 		   Any other module name keeps all 7 days selectable.
-		   Rendered as plain checkboxes bound to a hidden input so the
-		   standard CBI parse/formvalue/write flow keeps working. */
+		   Keep the official ui.Dropdown widget (parse/formvalue/write all
+		   go through getUIElement().getValue(), which requires the widget
+		   instance bound by the official renderer) and only rebuild the
+		   option list per section before delegating to super(). */
 		const DAY_LIMITS = {
 			'weekday':  ['Monday', 'Tuesday', 'Wednesday', 'Thursday'],
 			'friday':   ['Friday'],
@@ -143,31 +145,11 @@ return view.extend({
 		const DAYS_ALL = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 		o.renderWidget = function(section_id, option_index, cfgvalue) {
 			const allow = DAY_LIMITS[String(section_id ?? '').toLowerCase()] ?? DAYS_ALL;
-			const current = L.toArray((cfgvalue != null) ? cfgvalue : this.default);
-			const hidden = E('input', {
-				'type': 'hidden',
-				'id': this.cbid(section_id),
-				'value': current.join(' ')
-			});
-			const grid = E('div', {
-				'style': 'display:flex;flex-wrap:wrap;gap:.4em 1.4em;padding:.2em 0'
-			});
-			for (const d of allow) {
-				const chk = E('input', { 'type': 'checkbox', 'value': d });
-				chk.checked = current.indexOf(d) !== -1;
-				chk.addEventListener('change', function() {
-					const vals = [];
-					grid.querySelectorAll('input[type="checkbox"]:checked').forEach(function(c) {
-						vals.push(c.getAttribute('value'));
-					});
-					hidden.value = vals.join(' ');
-					hidden.dispatchEvent(new Event('change', { bubbles: true }));
-				});
-				grid.appendChild(E('label', {
-					'style': 'display:inline-flex;align-items:center;gap:.35em;cursor:pointer;margin:0'
-				}, chk, E('span', {}, _(d))));
-			}
-			return E('div', {}, hidden, grid);
+			this.keylist = [];
+			this.vallist = [];
+			for (const d of allow)
+				this.value(d, _(d));
+			return this.super('renderWidget', [section_id, option_index, cfgvalue]);
 		};
 		o.validate = function(section_id, value) {
 			const allow = DAY_LIMITS[String(section_id ?? '').toLowerCase()];
