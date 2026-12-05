@@ -70,6 +70,27 @@ def main():
 }"""
     patches.append(("每日 0:00 收敛任务", a3, b3))
 
+    # [4a] 空 daysofweek = 模块不生效：跳过 cron 生成
+    #      （否则 fdow 为空会让 cron 行字段错位，行为不可预测）
+    a4a = """    forcewifidown=$(_uci_get_value "${PACKAGE}.${entry}.forcewifidown")
+    """
+    b4a = """    forcewifidown=$(_uci_get_value "${PACKAGE}.${entry}.forcewifidown")
+
+    # empty daysofweek = module disabled: never create cron jobs for it
+    [ -n "${daysofweek}" ] || return 0
+    """
+    patches.append(("空生效日跳过 cron 生成", a4a, b4a))
+
+    # [4b] 空 daysofweek 在窗口判断中永不命中（grep 空串虽已安全，显式防护）
+    a4b = """    # check if day of week matches today
+    nowdow="$(date +%A)\""""
+    b4b = """    # empty daysofweek = module disabled: never matches any day
+    [ -n "${daysofweek}" ] || return 1
+
+    # check if day of week matches today
+    nowdow="$(date +%A)\""""
+    patches.append(("空生效日窗口判断防护", a4b, b4b))
+
     out = src
     ok = True
     for name, a, b in patches:
