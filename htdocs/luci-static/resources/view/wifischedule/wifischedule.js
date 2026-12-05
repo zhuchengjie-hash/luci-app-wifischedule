@@ -17,6 +17,7 @@
 'use strict';
 'require view';
 'require form';
+'require ui'; /* 自定义 UICheckboxGroup 继承 ui.AbstractElement（须显式 require，否则 ui 未注入） */
 'require fs';
 'require uci';
 'require dom'; /* renderWidget 自绘 checkbox 依赖 E()（LuCI 对 'require dom' 注入 E = dom.create） */
