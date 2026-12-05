@@ -188,10 +188,17 @@ return view.extend({
 		}
 
 		s = m.section(form.TypedSection, 'entry', _('Custom schedule rules'));
-		/* exclude the 7 fixed per-day entries; they are managed above */
+		/* exclude the 7 fixed per-day entries; they are managed above.
+		   NOTE: do NOT call this.super('cfgsections', ...) here. The LuCI
+		   Class super mechanism resolves this instance-level override's
+		   super chain to the abstract CBIAbstractSection.cfgsections()
+		   placeholder (which raises "Not implemented") instead of the real
+		   CBITypedSection.cfgsections(), crashing the page at map.load().
+		   Inline the real implementation directly instead. */
 		s.cfgsections = function() {
-			return this.super('cfgsections', [])
-				.filter((sid) => DAY_KEYS.indexOf(sid) === -1);
+			return this.map.data.sections(this.uciconfig ?? this.map.config, this.sectiontype)
+				.map((sec) => sec['.name'])
+				.filter((sid) => this.filter(sid) && DAY_KEYS.indexOf(sid) === -1);
 		};
 		s.addremove = true;
 
